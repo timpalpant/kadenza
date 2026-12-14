@@ -42,6 +42,18 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.4.2" date="2026-12-14">
+      <description>
+        <p>TV mode is easier to see and use with a remote.</p>
+        <ul>
+          <li>The interface is drawn larger on a TV, 175% by default, adjustable under Settings → Interface → TV size</li>
+          <li>The focused control has a thick ring, including the Play/Pause button</li>
+          <li>Starting something playing moves focus to Play/Pause, and Up returns to what was played</li>
+          <li>Enter or Back in a search field moves on to the results while the on-screen keyboard is up</li>
+          <li>Track rows take focus as a whole; their actions are in the menu that holding OK opens</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.4.1" date="2026-11-21">
       <description>
         <p>Search works again.</p>
