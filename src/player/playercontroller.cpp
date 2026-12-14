@@ -618,6 +618,7 @@ void PlayerController::playSongs(const QStringList &ids, int startIndex)
           {QStringLiteral("songs"), songs},
           {QStringLiteral("startPosition"), std::clamp(startIndex, 0, static_cast<int>(songs.size()) - 1)},
           {QStringLiteral("startPlaying"), true}});
+    Q_EMIT playbackRequested();
 }
 void PlayerController::playNext(const QString &id)
 {
@@ -641,11 +642,13 @@ void PlayerController::playStation(const QString &id)
     m_restorePending = false;
     m_stateDirty = true;
     send({{QStringLiteral("cmd"), QStringLiteral("playStation")}, {QStringLiteral("id"), id}});
+    Q_EMIT playbackRequested();
 }
 
 void PlayerController::playQueueIndex(int index)
 {
     send({{QStringLiteral("cmd"), QStringLiteral("changeToIndex")}, {QStringLiteral("index"), index}});
+    Q_EMIT playbackRequested();
 }
 void PlayerController::moveQueueItem(int from, int to)
 {

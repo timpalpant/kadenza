@@ -27,6 +27,10 @@ QQC2.ToolBar {
     }
     readonly property int currentRating: root.currentItem.rating || 0
 
+    function focusPlayButton() {
+        playButton.forceActiveFocus(Qt.TabFocusReason);
+    }
+
     Connections {
         target: App.player.queueModel
         function onDataChanged() { root.queueRevision++ }
@@ -153,6 +157,7 @@ QQC2.ToolBar {
                     QQC2.ToolTip.text: text
                 }
                 QQC2.RoundButton {
+                    id: playButton
                     text: App.player.playing ? i18n("Pause") : i18n("Play")
                     icon.name: App.player.playing ? "media-playback-pause"
                                                   : "media-playback-start"

@@ -65,8 +65,17 @@ Kirigami.ScrollablePage {
             Component.onCompleted: currentIndex = indexOfValue(App.tvModeSetting)
             onActivated: App.tvModeSetting = currentValue
         }
+        QQC2.ComboBox {
+            Kirigami.FormData.label: i18n("TV size:")
+            enabled: App.tvModeSetting !== "off"
+            textRole: "text"
+            valueRole: "value"
+            model: [100, 125, 150, 175, 200].map(percent => ({ text: i18nc("interface scale", "%1%", percent), value: percent }))
+            Component.onCompleted: currentIndex = indexOfValue(App.tvScale)
+            onActivated: App.tvScale = currentValue
+        }
         QQC2.Label {
-            text: i18n("A full-screen layout for televisions, driven by a remote's arrow, OK and Back buttons. Hold OK for a tile's options. Automatic turns it on in a Plasma Bigscreen session.")
+            text: i18n("A full-screen layout for televisions, driven by a remote's arrow, OK and Back buttons. Hold OK for a tile's options. Automatic turns it on in a Plasma Bigscreen session. A new TV size applies the next time Kadenza starts.")
             font: Kirigami.Theme.smallFont
             color: Kirigami.Theme.disabledTextColor
             wrapMode: Text.Wrap

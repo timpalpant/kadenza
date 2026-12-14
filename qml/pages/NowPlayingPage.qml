@@ -15,7 +15,10 @@ Kirigami.Page {
     readonly property bool tvMode: applicationWindow().tvMode
     // The transport is what a remote reaches for first, so it starts with
     // focus on a TV.
-    Component.onCompleted: if (tvMode) Qt.callLater(() => playButton.forceActiveFocus(Qt.TabFocusReason))
+    function focusPlayButton() {
+        playButton.forceActiveFocus(Qt.TabFocusReason);
+    }
+    Component.onCompleted: if (tvMode) Qt.callLater(focusPlayButton)
     // Only meaningful in the wide layout; the narrow one already puts lyrics
     // behind their own tab.
     property bool lyricsExpanded: true

@@ -3,6 +3,7 @@
 #include "database.h"
 #include "librarysyncworker.h"
 
+#include <KConfig>
 #include <KConfigGroup>
 #include <KSharedConfig>
 
@@ -13,6 +14,26 @@
 #include <tuple>
 
 namespace {
+// Seen from across the room, the desktop layout is too small. The default,
+// 175%, lays a 1080p screen out like 1100×620, near the 960×540 TV platforms
+// design for, while the sidebar's entries still fit its height. At 200% the
+// sidebar scrolls.
+int clampTvScale(int percent)
+{
+    return qBound(100, percent, 200);
+}
+
+bool tvModeFor(const QString &setting)
+{
+    if (setting == QLatin1String("on"))
+        return true;
+    if (setting == QLatin1String("off"))
+        return false;
+    // Plasma Bigscreen's session script exports this; Plasma Mobile uses
+    // "phone" and the desktop leaves it unset.
+    return qEnvironmentVariable("PLASMA_PLATFORM").contains(QLatin1String("mediacenter"));
+}
+
 // How many rows are handed to a view at a time. The cache is local, so this
 // only bounds how much the QML views have to keep alive.
 constexpr int kCachePageSize = 200;
@@ -128,6 +149,7 @@ AppController::AppController(QObject *parent)
     m_sidebarCollapsed = general.readEntry("SidebarCollapsed", false);
     m_artworkSize = qBound(7, general.readEntry("ArtworkSize", 11), 20);
     m_tvModeSetting = general.readEntry("TvMode", QStringLiteral("auto"));
+    m_tvScale = clampTvScale(general.readEntry("TvScale", m_tvScale));
     connect(&m_player, &PlayerController::tokensChanged, this, [this](const QString &developer, const QString &user, const QString &storefront) {
         const bool wasAuthenticated = authenticated();
         m_api.setTokens(developer, user, storefront);
@@ -490,13 +512,32 @@ void AppController::setTvModeSetting(const QString &setting)
 }
 bool AppController::tvMode() const
 {
-    if (m_tvModeSetting == QLatin1String("on"))
-        return true;
-    if (m_tvModeSetting == QLatin1String("off"))
-        return false;
-    // Plasma Bigscreen's session script exports this; Plasma Mobile uses
-    // "phone" and the desktop leaves it unset.
-    return qEnvironmentVariable("PLASMA_PLATFORM").contains(QLatin1String("mediacenter"));
+    return tvModeFor(m_tvModeSetting);
+}
+int AppController::tvScale() const
+{
+    return m_tvScale;
+}
+void AppController::setTvScale(int percent)
+{
+    percent = clampTvScale(percent);
+    if (m_tvScale == percent)
+        return;
+    m_tvScale = percent;
+    auto config = KSharedConfig::openConfig();
+    KConfigGroup(config, "General").writeEntry("TvScale", percent);
+    config->sync();
+    Q_EMIT tvScaleChanged();
+}
+qreal AppController::tvScaleFactor()
+{
+    // No application object yet, so the file is named rather than derived
+    // from the application name.
+    const KConfig config(QStringLiteral("kadenzarc"), KConfig::SimpleConfig);
+    const KConfigGroup general(&config, "General");
+    if (!tvModeFor(general.readEntry("TvMode", QStringLiteral("auto"))))
+        return 1;
+    return clampTvScale(general.readEntry("TvScale", 175)) / 100.0;
 }
 int AppController::artworkSize() const
 {

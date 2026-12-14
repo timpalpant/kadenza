@@ -43,6 +43,8 @@ QQC2.ItemDelegate {
     // The focused tile grows past its cell, so it has to sit above the
     // neighbours it overlaps.
     z: visualFocus ? 1 : 0
+    // Its own focus treatment is plain enough from a sofa; see Main.qml.
+    readonly property bool drawsOwnFocus: true
     onClicked: openRequested()
     onPressAndHold: menuLoader.popup()
 

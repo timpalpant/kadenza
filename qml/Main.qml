@@ -263,6 +263,126 @@ Kirigami.ApplicationWindow {
     }
     Shortcut { sequence: "Ctrl+Alt+Space"; onActivated: App.player.playPause() }
 
+    // Desktop styles mark keyboard focus with a hairline that cannot be
+    // seen from across a room, and not at all on the filled Play button. On
+    // a TV the focused control gets a thick ring, clear of its edge so it
+    // reads against any fill. Controls that already show their focus boldly
+    // (tiles and rows) say so with drawsOwnFocus.
+    readonly property Item tvFocusTarget: tvMode && activeFocusItem
+                                          && activeFocusItem.visualFocus === true
+                                          && activeFocusItem.drawsOwnFocus !== true
+                                          ? activeFocusItem : null
+    // A child of the control, so it moves, scrolls and scales with it, and
+    // goes away with it if the control is destroyed first.
+    property Item tvFocusRing: null
+    onTvFocusTargetChanged: {
+        if (tvFocusRing)
+            tvFocusRing.destroy();
+        tvFocusRing = null;
+        const target = tvFocusTarget;
+        if (!target)
+            return;
+        // The sidebar clips its entries at its edges, so there the ring is
+        // laid over the frame the style already draws around the entry, inset
+        // by the entry's padding, which it then hides rather than doubling.
+        tvFocusRing = focusRingComponent.createObject(target, {
+            control: target,
+            frame: inSidebar(target) ? styleFrame(target) : null
+        });
+    }
+    function inSidebar(item) {
+        for (let p = item; p; p = p.parent) {
+            if (p === globalDrawer.contentItem)
+                return true;
+        }
+        return false;
+    }
+    // The part of a list item's background that the style draws its focus
+    // and selection frame in: the qqc2-desktop-style item element, or else
+    // the background as a whole.
+    function styleFrame(control) {
+        const background = control.background;
+        if (!background)
+            return null;
+        const frames = background.children.filter(child => child.elementType === "item");
+        return frames.length > 0 ? frames[frames.length - 1] : background;
+    }
+    Component {
+        id: focusRingComponent
+        Rectangle {
+            required property Item control
+            // When set, the ring lies over this, the style's own frame,
+            // rather than around the control. Either the control's
+            // background or a child of it.
+            required property Item frame
+            // The sidebar's current entry, which the style fills. Its fill
+            // sits at different insets depending on state, so rather than
+            // line up with it this covers it with a fill of its own, under
+            // the icon and label, and rings the inside of that.
+            readonly property bool selected: frame !== null && (control.highlighted || control.checked)
+            readonly property real gap: Kirigami.Units.smallSpacing / 2
+            readonly property real outset: frame ? 0 : gap + border.width
+            readonly property Item frameParent: frame && frame !== control.background ? control.background : null
+            // A child of the control rather than of the frame, so that it
+            // can sit above whatever the control draws over its background.
+            x: frame ? frame.x + (frameParent ? frameParent.x : 0) : -outset
+            y: frame ? frame.y + (frameParent ? frameParent.y : 0) : -outset
+            width: frame ? frame.width : control.width + 2 * outset
+            height: frame ? frame.height : control.height + 2 * outset
+            // Round buttons report their own radius.
+            radius: (control.radius !== undefined ? control.radius : Kirigami.Units.cornerRadius) + outset
+            color: selected ? Kirigami.Theme.highlightColor : "transparent"
+            border.width: selected ? 0 : Kirigami.Units.smallSpacing
+            border.color: Kirigami.Theme.highlightColor
+            // The background is stacked at -1 and the content at 0.
+            z: selected ? -0.5 : 1000
+
+            Rectangle {
+                visible: parent.selected
+                anchors.fill: parent
+                anchors.margins: Kirigami.Units.smallSpacing / 2
+                radius: Math.max(0, parent.radius - anchors.margins)
+                color: "transparent"
+                border.width: Kirigami.Units.smallSpacing / 2
+                border.color: Kirigami.Theme.highlightedTextColor
+            }
+        }
+    }
+
+    // On a TV, starting something moves focus to Play/Pause, so pausing it
+    // again is one OK away rather than a trek down to the player bar. Up
+    // from there returns to what was played (see RemoteNavigation).
+    function focusPlayPause() {
+        const page = pageStack.currentItem;
+        if (currentPage === Kadenza.Pages.nowPlaying && page && page.focusPlayButton) {
+            page.focusPlayButton();
+        } else if (playerBar.visible) {
+            playerBar.focusPlayButton();
+        } else {
+            // The first thing played: the player bar appears once it starts.
+            playFocusPending = true;
+            playFocusExpiry.restart();
+        }
+    }
+    property bool playFocusPending: false
+    Connections {
+        target: App.player
+        enabled: root.tvMode
+        function onPlaybackRequested() { playFocusDelay.restart(); }
+    }
+    Timer {
+        id: playFocusDelay
+        // Played from a tile's menu, the menu hands focus back to its tile
+        // as it finishes closing; this comes after.
+        interval: 300
+        onTriggered: root.focusPlayPause()
+    }
+    Timer {
+        id: playFocusExpiry
+        interval: 15000
+        onTriggered: root.playFocusPending = false
+    }
+
     Connections {
         target: App
         function onAuthenticatedChanged() {
@@ -460,6 +580,10 @@ Kirigami.ApplicationWindow {
         visible: App.authenticated && App.player.title.length > 0
                  && root.currentPage !== "now-playing"
         z: 20
+        onVisibleChanged: if (visible && root.playFocusPending) {
+            root.playFocusPending = false;
+            focusPlayButton();
+        }
     }
 
     Kirigami.InlineMessage {

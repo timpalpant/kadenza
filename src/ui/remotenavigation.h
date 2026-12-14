@@ -88,6 +88,7 @@ private:
     bool handleActivate(QKeyEvent *event);
     bool deliver(QKeyEvent *event);
     bool moveFocus(int key);
+    bool leaveTextInput();
     bool returnsToPage(const QQuickItem *scope) const;
     void focus(QQuickItem *item);
     QList<QQuickItem *> candidates(QQuickItem *scope) const;

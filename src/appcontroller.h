@@ -80,6 +80,9 @@ class AppController : public QObject
     /// The 10-foot, remote-control layout: spatial arrow-key navigation,
     /// full screen, and Now Playing as the landing page.
     Q_PROPERTY(bool tvMode READ tvMode NOTIFY tvModeChanged)
+    /// How much larger than the desktop layout TV mode draws everything, in
+    /// percent. Applied at startup; see tvScaleFactor().
+    Q_PROPERTY(int tvScale READ tvScale WRITE setTvScale NOTIFY tvScaleChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool syncing READ syncing NOTIFY syncingChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -159,6 +162,15 @@ public:
     QString tvModeSetting() const;
     void setTvModeSetting(const QString &setting);
     bool tvMode() const;
+    int tvScale() const;
+    void setTvScale(int percent);
+    /**
+     * The QT_SCALE_FACTOR TV mode asks for, read from the saved settings,
+     * or 1 when TV mode is off. Qt fixes the scale factor when the
+     * application object is created, so main() calls this before that and
+     * a change takes effect at the next start.
+     */
+    static qreal tvScaleFactor();
     bool loading() const;
     bool syncing() const;
     QString error() const;
@@ -218,6 +230,7 @@ signals:
     void sidebarCollapsedChanged();
     void artworkSizeChanged();
     void tvModeChanged();
+    void tvScaleChanged();
     void loadingChanged();
     void syncingChanged();
     void errorChanged();
@@ -391,4 +404,5 @@ private:
     bool m_sidebarCollapsed = false;
     int m_artworkSize = 11;
     QString m_tvModeSetting = QStringLiteral("auto");
+    int m_tvScale = 175;
 };

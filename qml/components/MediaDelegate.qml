@@ -38,9 +38,11 @@ QQC2.ItemDelegate {
 
     // Wide enough that pulling three buttons out of the menu still leaves the
     // title and album room to breathe. A track list on a detail page clears
-    // this easily; the Up Next panel does not.
+    // this easily; the Up Next panel does not. Not on a TV: there the row is
+    // what the remote stops on, and holding OK opens the same actions.
     readonly property bool roomForActions:
-        root.song && !root.compact && root.width > Kirigami.Units.gridUnit * 30
+        root.song && !root.compact && !applicationWindow().tvMode
+        && root.width > Kirigami.Units.gridUnit * 30
 
     width: ListView.view ? ListView.view.width : implicitWidth
     height: root.hidePast && root.past ? 0 : implicitHeight
@@ -50,6 +52,8 @@ QQC2.ItemDelegate {
     // Rows take keyboard focus only in TV mode; see MediaGridDelegate.
     focusPolicy: applicationWindow().tvMode ? Qt.StrongFocus : Qt.NoFocus
     highlighted: root.forceHighlighted || root.visualFocus
+    // Its own focus treatment is plain enough from a sofa; see Main.qml.
+    readonly property bool drawsOwnFocus: true
                  || (root.song && ListView.isCurrentItem)
     opacity: root.past ? 0.55 : 1
     onClicked: {
@@ -63,8 +67,14 @@ QQC2.ItemDelegate {
     ActivationKeys {
         id: activationKeys
         onTapped: root.song ? root.playRequested() : root.openRequested()
-        onHeld: menu.open()
+        onHeld: {
+            root.menuFromKeys = true;
+            menu.open();
+        }
     }
+    // Opened from the remote, focus goes back to the row when the menu
+    // closes, as it does for a tile.
+    property bool menuFromKeys: false
     Keys.onPressed: event => activationKeys.press(event)
     Keys.onReleased: event => activationKeys.release(event)
     QQC2.ToolTip.visible: hovered && root.song && !root.playable
@@ -196,6 +206,8 @@ QQC2.ItemDelegate {
             icon.name: "application-menu"
             text: i18n("More Options")
             display: QQC2.AbstractButton.IconOnly
+            // On a TV it only shows that the row has a menu (hold OK).
+            focusPolicy: applicationWindow().tvMode ? Qt.NoFocus : Qt.StrongFocus
             onClicked: menu.open()
             MediaContextMenu {
                 id: menu
@@ -208,6 +220,10 @@ QQC2.ItemDelegate {
                 inLibrary: root.inLibrary
                 rating: root.rating
                 queueMode: root.queueMode
+                onClosed: if (root.menuFromKeys) {
+                    root.menuFromKeys = false;
+                    root.forceActiveFocus(Qt.TabFocusReason);
+                }
             }
         }
     }

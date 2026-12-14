@@ -25,7 +25,17 @@
 
 int main(int argc, char *argv[])
 {
+    // TV mode draws everything larger, as Qt's own scale factor so that
+    // text, icons, artwork and spacing all grow together. Qt reads it while
+    // creating the application, and it is dropped again afterwards so the
+    // playback sidecar does not inherit it. A QT_SCALE_FACTOR the user set
+    // themselves wins.
+    const qreal tvScale = qEnvironmentVariableIsSet("QT_SCALE_FACTOR") ? 1 : AppController::tvScaleFactor();
+    if (tvScale != 1)
+        qputenv("QT_SCALE_FACTOR", QByteArray::number(tvScale));
     QApplication app(argc, argv);
+    if (tvScale != 1)
+        qunsetenv("QT_SCALE_FACTOR");
     KLocalizedString::setApplicationDomain(QByteArrayLiteral("kadenza"));
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
         QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));

@@ -76,6 +76,26 @@ QRectF sceneRect(const QQuickItem *item)
     return item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
 }
 
+// A list or grid keeps the delegates it no longer shows in a pool for reuse,
+// as after a filter shrinks it. Those are only left out of drawing and
+// still report themselves visible, so the view is asked whether the item
+// is still the one it shows at the delegate's index.
+bool isPooled(const QQuickItem *item)
+{
+    const QQuickItem *content = item->parentItem();
+    QQuickItem *view = content ? content->parentItem() : nullptr;
+    if (!view || !isA(view, "QQuickItemView"))
+        return false;
+    bool ok = false;
+    const int index = item->property("index").toInt(&ok);
+    if (!ok)
+        return false;
+    QQuickItem *shown = nullptr;
+    if (!QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, shown), Q_ARG(int, index)))
+        return false;
+    return shown != item;
+}
+
 QQuickItem *nearestFlickable(const QQuickItem *item)
 {
     for (QQuickItem *parent = item->parentItem(); parent; parent = parent->parentItem()) {
@@ -261,9 +281,9 @@ bool RemoteNavigation::sidebarFocused() const
 void RemoteNavigation::updateSidebarFocused()
 {
     QQuickItem *focusItem = m_window ? m_window->activeFocusItem() : nullptr;
-    // Remembered so that leaving the sidebar returns to where the user was
-    // rather than to the top of the page.
-    if (isCandidate(focusItem) && !inSidebar(focusItem) && !popupOf(focusItem))
+    // Remembered so that leaving the sidebar or the player bar returns to
+    // where the user was rather than to the top of the page.
+    if (isCandidate(focusItem) && m_content && m_content->isAncestorOf(focusItem) && !popupOf(focusItem))
         m_lastPageFocus = focusItem;
     const bool focused = inSidebar(focusItem);
     if (focused == m_sidebarFocused)
@@ -310,6 +330,39 @@ bool RemoteNavigation::focusFirst(QQuickItem *scope)
     return true;
 }
 
+// Moves focus out of the focused text field, to what lies below it or else
+// the page's first control. While the field has focus on a TV, the on-screen
+// keyboard is up and takes the arrow keys for itself, so Enter and Back are
+// the only ways out; leaving the field also puts the keyboard away.
+bool RemoteNavigation::leaveTextInput()
+{
+    QQuickItem *field = m_window->activeFocusItem();
+    // Stays on the page (or in the dialog): with no results yet, the player
+    // bar is what lies below a search field.
+    QQuickItem *popup = popupOf(field);
+    QQuickItem *scope = popup ? popup : m_content.data();
+    if (!field || !scope)
+        return false;
+    QList<QQuickItem *> items = candidates(scope);
+    items.removeIf([](const QQuickItem *item) { return isTextInput(item); });
+    QList<QRectF> rects;
+    rects.reserve(items.size());
+    for (const QQuickItem *item : std::as_const(items))
+        rects.append(navigationRect(item));
+    const QRectF from = navigationRect(field);
+    // Below first; with nothing there yet, as while a search is running,
+    // the nearest control beside the field.
+    using SpatialNavigation::Direction;
+    for (const Direction direction : {Direction::Down, Direction::Right, Direction::Left}) {
+        const int index = SpatialNavigation::nearest(from, rects, direction);
+        if (index >= 0) {
+            focus(items.at(index));
+            return true;
+        }
+    }
+    return false;
+}
+
 bool RemoteNavigation::eventFilter(QObject *watched, QEvent *event)
 {
     const QEvent::Type type = event->type();
@@ -351,7 +404,10 @@ bool RemoteNavigation::eventFilter(QObject *watched, QEvent *event)
     if (keyEvent->key() == Qt::Key_Back && unmodified(keyEvent) && closePopup())
         return true;
     if (claimsBack(keyEvent)) {
-        if (!keyEvent->isAutoRepeat())
+        if (keyEvent->isAutoRepeat())
+            return true;
+        // Back from a text field only leaves the field.
+        if (!isTextInput(m_window->activeFocusItem()) || !leaveTextInput())
             Q_EMIT backPressed();
         return true;
     }
@@ -470,6 +526,14 @@ bool RemoteNavigation::handleActivate(QKeyEvent *event)
         }
         return true;
     }
+    // Enter in a one-line field runs its search or filter, then moves on to
+    // the results.
+    if (isA(focusItem, "QQuickTextInput")) {
+        deliver(event);
+        if (!event->isAutoRepeat() && m_window->activeFocusItem() == focusItem)
+            leaveTextInput();
+        return true;
+    }
     if (deliver(event))
         return true;
     // Buttons press on Space; a remote sends Enter or Select.
@@ -509,6 +573,13 @@ bool RemoteNavigation::moveFocus(int key)
     // Within a menu or dialog, focus stays inside it. Elsewhere it moves
     // between the page, the player bar and the sidebar.
     QQuickItem *popup = isA(focusItem, "QQuickPopupItem") ? focusItem : popupOf(focusItem);
+    // Up out of the player bar, below the page, likewise: starting something
+    // playing puts focus on Play/Pause, and Up goes back to what was played.
+    const bool belowPage = m_content && !m_content->isAncestorOf(focusItem) && sceneRect(focusItem).top() >= sceneRect(m_content).bottom();
+    if (key == Qt::Key_Up && !popup && !inSidebar(focusItem) && belowPage && returnsToPage(m_content)) {
+        focus(m_lastPageFocus);
+        return true;
+    }
     const QList<QQuickItem *> items = candidates(popup && !inSidebar(focusItem) ? popup : nullptr);
 
     // Up and Down keep to their own column: the sidebar runs the full height
@@ -592,6 +663,8 @@ bool RemoteNavigation::inSidebar(const QQuickItem *item) const
 bool RemoteNavigation::isCandidate(const QQuickItem *item) const
 {
     if (!item || !item->activeFocusOnTab() || !item->isVisible() || !item->isEnabled() || item->width() <= 0 || item->height() <= 0)
+        return false;
+    if (isPooled(item))
         return false;
     // Kirigami draws a separator action with the same focusable delegate as
     // a real entry, flagged isSeparator; it should not be a stop on the way

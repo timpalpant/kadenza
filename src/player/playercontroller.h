@@ -106,6 +106,9 @@ signals:
     void restoringSessionChanged();
     void playbackChanged();
     void nowPlayingChanged();
+    /// The user started something playing: songs, a station, or another
+    /// entry in the queue. Not sent when a track ends and the next begins.
+    void playbackRequested();
     void positionChanged();
     void volumeChanged();
     void modesChanged();

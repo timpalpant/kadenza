@@ -120,14 +120,23 @@ model:
 
 | Key | Action |
 | --- | --- |
-| Arrows | Move to the nearest tile, row or button in that direction, across shelves, the player bar and the sidebar |
-| OK (Enter, Return or Select) | Open a tile, play a track, press a button |
+| Arrows | Move to the nearest tile, row or button in that direction, across shelves, the player bar and the sidebar. Up from the player bar returns to where you were on the page |
+| OK (Enter, Return or Select) | Open a tile, play a track, press a button. Starting something playing moves focus to Play/Pause |
 | Hold OK, or Menu | The tile's or row's options: play, play next, love, add to library… |
 | Back (or Escape, Backspace) | Close a menu, leave a detail page, then move into the sidebar |
 
+While a search field has focus, the on-screen keyboard is up and takes the
+arrows for itself. Its Enter key runs the search and moves to the first
+result; Back leaves the field.
+
 The app opens on Now Playing with focus on Play/Pause, and the sidebar stays a
-narrow icon rail until the remote moves into it. Play/pause, next and previous
-keys go through MPRIS and the global media shortcuts as usual.
+narrow icon rail until the remote moves into it. The focused control wears a
+thick ring, and track rows drop their inline buttons, whose actions are in
+the menu that holding OK opens. Everything is drawn at 175%
+of its desktop size, readable from across the room; Settings → Interface →
+TV size changes that from 100% to 200%, applied at the next start.
+Play/pause, next and previous keys go through MPRIS and the global media
+shortcuts as usual.
 
 ## Local library cache
 
