@@ -14,6 +14,7 @@ let music = null
 let lastTokens = ''
 let authorizedUserToken = null
 let authorizationSettled = false
+let pausingLiveStation = false
 
 const emit = (event, payload = {}) => ipcRenderer.send('kadenza:event', { event, ...payload })
 
@@ -155,6 +156,9 @@ function emitModes() {
 function wireEvents() {
   on('playbackStateDidChange', () => emit('playbackState', { state: stateName(pick(() => music.playbackState) ?? 0) }))
   on('nowPlayingItemDidChange', () => {
+    // stop() clears the item, but a paused station should stay on screen so
+    // that there is still something to press play on.
+    if (pausingLiveStation && !pick(() => music.nowPlayingItem)) return
     emit('nowPlaying', {
       item: serializeItem(pick(() => music.nowPlayingItem)), queue: queuePayload(),
     })
@@ -294,6 +298,19 @@ async function ensureAuthorized() {
   emit('authorization-settled', { authorized: true })
 }
 
+// MusicKit cannot pause a live station: pause() only logs a warning to its own
+// console and resolves, leaving the stream running. Stopping is what MusicKit's
+// media-key handler does instead. The queue survives, so play() tunes back in.
+async function pausePlayback() {
+  if (pick(() => music.capabilities.canPause) !== false) return music.pause()
+  pausingLiveStation = true
+  try {
+    await music.stop()
+  } finally {
+    pausingLiveStation = false
+  }
+}
+
 const commands = {
   async setQueue({ songs, startPosition = 0, startPlaying = true, startTimeMs = 0 }) {
     // A Music User Token can reappear before MusicKit has finished enabling
@@ -305,9 +322,9 @@ const commands = {
       startPlaying, startTime: startTimeMs / 1000 })
   },
   play: () => music.play(),
-  pause: () => music.pause(),
+  pause: () => pausePlayback(),
   stop: () => music.stop(),
-  playPause: () => music.isPlaying ? music.pause() : music.play(),
+  playPause: () => music.isPlaying ? pausePlayback() : music.play(),
   next: () => music.skipToNextItem(),
   previous: () => music.skipToPreviousItem(),
   changeToIndex: ({ index }) => music.changeToMediaAtIndex(index),
