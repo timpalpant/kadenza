@@ -4,7 +4,7 @@ pkgname=kadenza-git
 _pkgname=kadenza
 pkgver=0.1.0.r0.g0000000
 pkgrel=1
-pkgdesc="Native Apple Music client for KDE Plasma (development version)"
+pkgdesc="Native Apple Music client built with Qt 6 and Kirigami (development version)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/timpalpant/kadenza"
 license=('GPL-3.0-or-later')
@@ -12,11 +12,7 @@ license=('GPL-3.0-or-later')
 # https://github.com/castlabs/electron-releases, pinned in
 # sidecar/package.json), same as the .deb, .rpm and Flatpak. A vanilla
 # Electron has no CDM and would silently fall back to 30-second previews
-# instead of failing to build. This used to instead depend on the AUR package
-# electron43-castlab-bin, but that package's own launcher script has a
-# packaging bug (an unsubstituted "@ELECTRON@" template placeholder) that
-# makes it fail on every launch, so Kadenza now bundles its own copy rather
-# than depending on a broken upstream package.
+# instead of failing to build.
 #
 # gtk3 and nss are not Kadenza's own dependencies -- they are the bundled
 # Electron binary's. Unlike the .deb/.rpm builds, nothing here scans the

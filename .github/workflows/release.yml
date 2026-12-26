@@ -108,7 +108,7 @@ jobs:
       # Electron when it happens to already be present at configure time.
       - name: Verify Electron is bundled
         run: |
-          if ! bsdtar -tf dist/*.pkg.tar.zst | grep -q 'node_modules/electron/dist/electron$'; then
+          if ! bsdtar -tf dist/*.pkg.tar.zst | grep -q 'usr/lib/kadenza/electron/electron$'; then
             echo "::error::the package does not contain the bundled Electron runtime"
             exit 1
           fi

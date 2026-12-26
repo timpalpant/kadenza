@@ -2,58 +2,81 @@
 
 pkgname=kadenza
 pkgver=0.4.3
-pkgrel=1
-pkgdesc="Native Apple Music client for KDE Plasma"
+pkgrel=2
+pkgdesc="Native Apple Music client built with Qt 6 and Kirigami"
 arch=('x86_64' 'aarch64')
 url="https://github.com/timpalpant/kadenza"
-license=('GPL-3.0-or-later')
-# Bundles a Widevine-enabled Electron build (MIT-licensed, from
-# https://github.com/castlabs/electron-releases, pinned in
-# sidecar/package.json), same as the .deb, .rpm and Flatpak. A vanilla
-# Electron has no CDM and would silently fall back to 30-second previews
-# instead of failing to build. This used to instead depend on the AUR package
-# electron43-castlab-bin, but that package's own launcher script has a
-# packaging bug (an unsubstituted "@ELECTRON@" template placeholder) that
-# makes it fail on every launch, so Kadenza now bundles its own copy rather
-# than depending on a broken upstream package.
+# MIT and BSD-3-Clause cover the bundled Electron and Chromium.
+license=('GPL-3.0-or-later AND MIT AND BSD-3-Clause')
+# Bundles a Widevine-enabled Electron build (from
+# https://github.com/castlabs/electron-releases, pinned by commit in
+# sidecar/package-lock.json), same as the .deb, .rpm and Flatpak. The electron
+# packages in the official repositories have no CDM, so with them playback
+# would silently fall back to 30-second previews. This PKGBUILD builds the
+# package attached to GitHub releases, which is installed with `pacman -U` and
+# so cannot depend on anything in the AUR. The AUR package itself is in
+# packaging/aur/kadenza and depends on electron45-castlab instead.
 #
-# gtk3 and nss are not Kadenza's own dependencies -- they are the bundled
-# Electron binary's. Unlike the .deb/.rpm builds, nothing here scans the
-# bundled binary's own linked libraries automatically, so they have to be
-# declared by hand; confirmed via `ldd` on the bundled binary in a bare
-# container with nothing pre-satisfied by a desktop environment. (gtk3 itself
-# already pulls in cairo, pango, at-spi2-core and the X11 libs Electron also
-# needs.)
-#
-# qqc2-desktop-style is not merely cosmetic: main.cpp always selects the
-# "org.kde.desktop" QQC2 style unless QT_QUICK_CONTROLS_STYLE is already set,
-# and without it the QML engine refuses to load at all -- confirmed by
-# installing the .deb equivalent of this package in a bare container with
-# nothing pre-satisfied by a desktop environment.
-depends=('qt6-base' 'qt6-declarative' 'kirigami' 'ki18n' 'kcoreaddons' 'kconfig' 'knotifications' 'kglobalaccel' 'kdbusaddons' 'glibc' 'qqc2-desktop-style' 'gtk3' 'nss')
-makedepends=('cmake' 'ninja' 'nodejs' 'npm')
+# qqc2-desktop-style provides the "org.kde.desktop" Qt Quick style, which draws
+# controls with the user's own widget style and colors. Kadenza selects it by
+# default and does not start if it is missing.
+depends=(
+  # Kadenza
+  'glibc' 'hicolor-icon-theme' 'kconfig' 'kcoreaddons' 'kdbusaddons'
+  'kglobalaccel' 'ki18n' 'kirigami' 'knotifications' 'libgcc' 'libstdc++'
+  'qqc2-desktop-style' 'qt6-base' 'qt6-declarative' 'qt6-svg'
+  # The bundled Electron
+  'alsa-lib' 'at-spi2-core' 'cairo' 'dbus' 'expat' 'glib2' 'gtk3' 'libcups'
+  'libx11' 'libxcb' 'libxcomposite' 'libxdamage' 'libxext' 'libxfixes'
+  'libxkbcommon' 'libxrandr' 'mesa' 'nspr' 'nss' 'pango' 'systemd-libs'
+)
+# git: npm fetches the castLabs Electron package from its git repository.
+makedepends=('cmake' 'git' 'ninja' 'nodejs' 'npm')
 source=("$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.gz")
 sha256sums=('2890b58a7398c8ee26e955c6072b2e846ad95875647637a16c08fa66329797b3')
 
-# electron's package.json has no postinstall: install.js is exposed as a
-# "bin" script (`install-electron`) meant to be invoked explicitly, so
-# `npm ci` alone links its metadata but never downloads the ~150MB platform
-# artifact. install.js is idempotent (a no-op once installed). CMake only
-# bundles sidecar/node_modules/electron into the package if it already
-# exists at configure time, so this has to run before build().
 prepare() {
   cd "$pkgname-$pkgver"
+  # Kadenza prefers the sidecar in its own source tree when that exists, which
+  # is meant for development. AUR helpers keep the build directory around, so
+  # without this the installed program would run code from there.
+  sed -i 's|KADENZA_SOURCE_SIDECAR=".*/sidecar"|KADENZA_SOURCE_SIDECAR="/usr/share/kadenza/sidecar"|' \
+    CMakeLists.txt
+  grep -q 'KADENZA_SOURCE_SIDECAR="/usr/share/kadenza/sidecar"' CMakeLists.txt
+
+  # Keep downloads inside $srcdir rather than the user's home directory.
+  export npm_config_cache="$srcdir/npm-cache"
+  export electron_config_cache="$srcdir/electron-cache"
   npm --prefix sidecar ci --allow-git=all
+  # The package has no postinstall, so `npm ci` alone does not download the
+  # Electron binary. CMake only bundles it if it exists at configure time.
+  # install.js checks the download against the checksums in the package.
   node sidecar/node_modules/electron/install.js
 }
 
 build() {
-  cmake -B build -S "$pkgname-$pkgver" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=ON
+  cmake -B build -S "$pkgname-$pkgver" -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DBUILD_TESTING=ON \
+    -Wno-dev
   cmake --build build
 }
 
-check() { ctest --test-dir build --output-on-failure --no-tests=error; }
+check() {
+  ctest --test-dir build --output-on-failure --no-tests=error
+}
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
+
+  # Architecture-dependent files belong in /usr/lib. Kadenza looks for Electron
+  # inside the sidecar directory, so leave a link there.
+  local _electron="$pkgdir/usr/share/kadenza/sidecar/node_modules/electron"
+  install -d "$pkgdir/usr/lib/kadenza"
+  mv "$_electron/dist" "$pkgdir/usr/lib/kadenza/electron"
+  ln -sr "$pkgdir/usr/lib/kadenza/electron" "$_electron/dist"
+
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" \
+    "$pkgdir"/usr/lib/kadenza/electron/LICENSE*
 }

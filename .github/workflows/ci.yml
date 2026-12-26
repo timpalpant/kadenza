@@ -167,7 +167,7 @@ jobs:
         run: |
           useradd -m builder
           chown -R builder .
-          for dir in packaging/arch/*/; do
+          for dir in packaging/arch/*/ packaging/aur/*/; do
             echo "== $dir"
             bash -n "$dir/PKGBUILD"
             su builder -c "cd '$dir' && makepkg --printsrcinfo > /dev/null"

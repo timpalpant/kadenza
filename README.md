@@ -68,12 +68,10 @@ overrides sidecar discovery.
 Kadenza looks for its Widevine-enabled Electron runtime in three places, in
 order: `KADENZA_ELECTRON=/path/to/electron`, the sidecar's own bundled copy
 (`npm --prefix sidecar install`, above), and `electron45-castlab` on `PATH`
-(the binary installed by the AUR package `electron45-castlab-bin`). Every
-released package -- Arch, .deb, .rpm and Flatpak -- bundles its own copy
-rather than depending on that AUR package: its launcher script has an
-upstream packaging bug (an unsubstituted template placeholder) that makes it
-fail on every launch, so the PATH lookup is really just a fallback for
-source builds.
+(the binary installed by the AUR package `electron45-castlab-bin`). The
+packages attached to GitHub releases -- Arch, .deb, .rpm and Flatpak -- bundle
+their own copy. The PKGBUILD for the AUR, in `packaging/aur/kadenza`, depends
+on `electron45-castlab` instead.
 
 `KADENZA_TRACE=1` echoes the sidecar protocol to stderr, `>>` for commands Kadenza
 sends and `<<` for events it receives. The two directions are separate pipes,
