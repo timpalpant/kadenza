@@ -81,6 +81,8 @@ void LibrarySyncWorkerTest::cleanupTestCase()
 
 void LibrarySyncWorkerTest::writesPagesFromAWorkerThread()
 {
+    // Counts rather than QSignalSpy::wait(), which only sees signals emitted
+    // after it is called and so misses a worker that has already finished.
     QSignalSpy ingested(m_worker, &LibrarySyncWorker::pageIngested);
     QSignalSpy finished(m_worker, &LibrarySyncWorker::syncFinished);
 
@@ -89,7 +91,7 @@ void LibrarySyncWorkerTest::writesPagesFromAWorkerThread()
     // Two pages, numbered continuously, written on the worker's own
     // connection while this thread holds one of its own.
     Q_EMIT ingestRequested(kAlbums, epoch, 0, page({QStringLiteral("1"), QStringLiteral("2")}, QStringLiteral("/next")));
-    QVERIFY(ingested.wait());
+    QTRY_COMPARE(ingested.count(), 1);
     QCOMPARE(ingested.constLast().at(2).toInt(), 2);
     QCOMPARE(ingested.constLast().at(3).toString(), QStringLiteral("/next"));
 
@@ -99,7 +101,7 @@ void LibrarySyncWorkerTest::writesPagesFromAWorkerThread()
     QVERIFY(ingested.constLast().at(3).toString().isEmpty());
 
     Q_EMIT finishRequested(kAlbums, epoch);
-    QVERIFY(finished.wait());
+    QTRY_COMPARE(finished.count(), 1);
 
     // Read back from the main thread's connection: the rows the worker wrote
     // are visible, in the order they were paged in.
@@ -116,7 +118,7 @@ void LibrarySyncWorkerTest::reportsMalformedPages()
     const qint64 epoch = m_cache.beginSync(kAlbums);
 
     Q_EMIT ingestRequested(kAlbums, epoch, 0, QByteArrayLiteral("{not json"));
-    QVERIFY(failed.wait());
+    QTRY_COMPARE(failed.count(), 1);
     QCOMPARE(failed.constLast().at(0).toString(), QString(kAlbums));
 
     // The epoch is reported back so a stale reply cannot end a newer sync.
@@ -131,11 +133,11 @@ void LibrarySyncWorkerTest::syncEpochSemantics()
     // First sync writes three items.
     const qint64 epoch1 = m_cache.beginSync(kAlbums);
     Q_EMIT ingestRequested(kAlbums, epoch1, 0, page({QStringLiteral("A"), QStringLiteral("B")}));
-    QVERIFY(ingested.wait());
+    QTRY_COMPARE(ingested.count(), 1);
     Q_EMIT ingestRequested(kAlbums, epoch1, 2, page({QStringLiteral("C")}));
     QTRY_COMPARE(ingested.count(), 2);
     Q_EMIT finishRequested(kAlbums, epoch1);
-    QVERIFY(finished.wait());
+    QTRY_COMPARE(finished.count(), 1);
 
     auto items = m_cache.items(kAlbums, LibraryCache::LibraryOrder, 10);
     QCOMPARE(items.size(), 3);
@@ -144,7 +146,7 @@ void LibrarySyncWorkerTest::syncEpochSemantics()
     // abandoned without finishing.
     const qint64 epoch2 = m_cache.beginSync(kAlbums);
     Q_EMIT ingestRequested(kAlbums, epoch2, 0, page({QStringLiteral("X")}));
-    QVERIFY(ingested.wait());
+    QTRY_COMPARE(ingested.count(), 3);
 
     items = m_cache.items(kAlbums, LibraryCache::LibraryOrder, 10);
     // The row from the second sync is present but not yet committed.
@@ -163,7 +165,7 @@ void LibrarySyncWorkerTest::syncEpochSemantics()
     // Now finish the third sync without ingesting any pages: it should drop
     // everything left at older epochs.
     Q_EMIT finishRequested(kAlbums, epoch3);
-    QVERIFY(finished.wait());
+    QTRY_COMPARE(finished.count(), 2);
 
     items = m_cache.items(kAlbums, LibraryCache::LibraryOrder, 10);
     QCOMPARE(items.size(), 0);
