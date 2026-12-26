@@ -55,9 +55,18 @@ target_compile_definitions(kadenza PRIVATE
 
 set_source_files_properties(qml/Pages.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
+# Qt scans QML imports so that a static Qt can link the plugins they need. With
+# a shared Qt they are loaded at runtime, and the scan only produces a warning
+# for every Kirigami plugin.
+set(kadenza_import_scan "")
+if(QT6_IS_SHARED_LIBS_BUILD)
+    set(kadenza_import_scan NO_IMPORT_SCAN)
+endif()
+
 qt_add_qml_module(kadenza
     URI io.github.timpalpant.kadenza
     VERSION 1.0
+    ${kadenza_import_scan}
     QML_FILES
         qml/Pages.qml
         qml/Main.qml
